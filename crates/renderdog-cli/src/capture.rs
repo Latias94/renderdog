@@ -3,10 +3,11 @@ use crate::{
     cli::Capture,
     daemon::{Manager, canonical},
     embed::{self, Scratch},
-    toolchain::{Tools, detached},
+    toolchain::{Tools, spawn_detached},
 };
 use serde_json::{Value, json};
 use std::{
+    ffi::OsString,
     fs,
     path::Path,
     process::{Command, Stdio},
@@ -32,7 +33,7 @@ pub fn thumb(rdc: &Path, output: &Path) -> Result<Value> {
 }
 pub fn ui(rdc: &Path) -> Result<Value> {
     let path = canonical(rdc)?;
-    let child = detached(Command::new(Tools::find()?.gui).arg(&path)).spawn()?;
+    let child = spawn_detached(&Tools::find()?.gui, &[OsString::from(&path)], &[])?;
     Ok(json!({"capture_path":path,"pid":child.id()}))
 }
 fn target_ident(code: Option<i32>, text: &str) -> Result<u32> {

@@ -1,50 +1,31 @@
-# Guide: GPU pass markers/labels for RenderDoc
+# Guide: GPU Pass Markers & RenderDoc 1.7 Annotations
 
-RenderDoc inspection is dramatically easier if your renderer emits **stable GPU markers** for
-every pass. These markers show up in RenderDoc's **Event Browser**, and `renderdog` workflows
-depend on them for fast searching (both in UI and in exported `*.actions.jsonl`).
+RenderDoc inspection — both manually and via AI agents — is dramatically faster when your renderer emits **stable GPU markers** and **RenderDoc 1.7 annotations**.
 
-`renderdog` does **not** create markers for you. Markers come from your graphics API.
+## 1. GPU Pass Markers (from your graphics API)
 
-## Naming recommendations
+- Prefer stable, searchable prefixes (e.g. `nara/gbuffer`, `fret/clip-mask`) without per-frame counters.
+- **Vulkan**: `vkCmdBeginDebugUtilsLabelEXT` / `vkCmdEndDebugUtilsLabelEXT` (`VK_EXT_debug_utils`).
+- **D3D12**: `ID3D12GraphicsCommandList::BeginEvent` / `EndEvent`.
+- **D3D11**: `ID3DUserDefinedAnnotation::BeginEvent` / `EndEvent`.
+- **OpenGL**: `glPushDebugGroup` / `glPopDebugGroup` (`KHR_debug`).
 
-- Use **human-searchable** labels: `fret clip mask pass`, `fret composite premul masked pass`, ...
-- Prefer a stable prefix per project/module (e.g. `fret ...`), so grep/search is easy.
-- Keep the label stable across runs; avoid including frame counters or random IDs.
-- If you have variants, encode them as suffixes: `... (msaa)`, `... (tier2)`, `... (premul)`.
+## 2. Structured 1.7 Annotations (from the `renderdog` Rust SDK)
 
-## API-specific pointers
+When connected to RenderDoc API 1.7+, attach structured dot-path key-value annotations directly to GPU objects and command streams:
 
-### Vulkan
+- `rd.set_object_annotation(device, resource, "engine.resource.role", "bindless_slots")`
+- `rd.set_command_annotation(device, cmd_buf, "engine.entity_id", 42u32)`
 
-- Use `VK_EXT_debug_utils` labels:
-  - `vkCmdBeginDebugUtilsLabelEXT` / `vkCmdEndDebugUtilsLabelEXT`
-  - Optionally `vkCmdInsertDebugUtilsLabelEXT` for single events
-- RenderDoc will group drawcalls under these labels and make them searchable.
+## 3. Querying with `renderdog` CLI
 
-### D3D12
+```bash
+renderdog open capture.rdc
+renderdog passes
+renderdog actions --only-draws --marker gbuffer
+renderdog actions --only-draws --annotation engine.entity_id=42
+renderdog resources --annotation engine.resource.role=bindless_slots
+renderdog annotations
+```
 
-- Use `ID3D12GraphicsCommandList::BeginEvent` / `EndEvent` (or PIX helpers that wrap these APIs).
-- Keep events at a pass granularity (one event per pass is usually the sweet spot).
-
-### D3D11
-
-- Use `ID3DUserDefinedAnnotation::BeginEvent` / `EndEvent`.
-
-### OpenGL
-
-- Use `glPushDebugGroup` / `glPopDebugGroup` (requires `KHR_debug`).
-
-## How this connects to renderdog workflows
-
-Once markers exist, your workflow can be:
-
-1) Capture (`renderdog` in-app hotkey capture, or `renderdoccmd capture` via `renderdog-automation`)
-2) Open in UI and search labels (Event Browser)
-3) Export searchable artifacts for AI:
-   - `renderdoc_export_bundle_jsonl` / `renderdoc_capture_and_export_bundle_jsonl`
-   - or the `renderdog-automation` examples in the workspace `README.md`
-
-If Vulkan capture fails, run the built-in diagnostics and follow the suggested `renderdoccmd vulkanlayer`
-commands to (re)register the Vulkan layer.
-
+If Vulkan capture fails, run `renderdog doctor` and follow the suggested `renderdoccmd vulkanlayer` fix commands.

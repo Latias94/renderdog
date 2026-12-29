@@ -17,7 +17,6 @@ use std::{
     io::{self, BufRead, BufReader, Write},
     net::{Ipv4Addr, TcpStream},
     path::{Path, PathBuf},
-    process::ExitStatus,
     thread::sleep,
     time::{Duration, Instant, UNIX_EPOCH},
 };
@@ -413,18 +412,18 @@ impl<'a> Manager<'a> {
             is_elevated: self.elevated,
         };
         embed::write_new(&bootstrap, &serde_json::to_vec(&config)?)?;
-        let mut command = tools.python(&worker);
-        command.env("RENDERDOG_BOOTSTRAP_FILE", &bootstrap);
         let result = (|| {
-            let mut child = toolchain::detached(&mut command).spawn()?;
+            let mut child = tools.spawn_detached_python(
+                &worker,
+                &[("RENDERDOG_BOOTSTRAP_FILE", bootstrap.as_os_str())],
+            )?;
             let result = wait_ready(
                 || child.try_wait(),
                 &config,
                 Duration::from_secs(self.options.startup_timeout),
             );
             if result.is_err() {
-                let _ = child.kill();
-                let _ = child.wait();
+                child.kill_and_wait();
             }
             result
         })();
@@ -529,7 +528,7 @@ impl<'a> Manager<'a> {
     }
 }
 fn wait_ready(
-    mut poll: impl FnMut() -> io::Result<Option<ExitStatus>>,
+    mut poll: impl FnMut() -> io::Result<Option<i32>>,
     b: &DaemonBootstrap,
     timeout: Duration,
 ) -> Result<SessionRecord> {
@@ -542,8 +541,8 @@ fn wait_ready(
         {
             return Err(format!("{}\n{}", f.error, f.traceback).into());
         }
-        if let Some(status) = exit {
-            return Err(format!("qrenderdoc exited before startup: {status}").into());
+        if let Some(code) = exit {
+            return Err(format!("qrenderdoc exited before startup (exit code {code})").into());
         }
         if let Some(r) = read::<SessionRecord>(Path::new(&b.session_file))?
             && r.launch_id == b.launch_id

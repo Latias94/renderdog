@@ -56,7 +56,8 @@ pub fn print(v: &Value, json: bool, doctor: bool) -> io::Result<()> {
                     continue;
                 }
                 if let Some(items) = value.as_array()
-                    && items.first().is_some_and(Value::is_object)
+                    && !items.is_empty()
+                    && items.iter().all(Value::is_object)
                 {
                     rows(&mut out, items)?;
                 } else {

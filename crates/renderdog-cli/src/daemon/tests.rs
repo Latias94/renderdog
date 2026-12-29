@@ -342,6 +342,6 @@ fn readiness_requires_launch_identity_and_held_lock_and_surfaces_traceback() {
         &serde_json::to_vec(&failure).unwrap(),
     )
     .unwrap();
-    let err = wait_ready(|| Ok(Some(ExitStatus::default())), &b, Duration::ZERO).unwrap_err();
+    let err = wait_ready(|| Ok(Some(1)), &b, Duration::ZERO).unwrap_err();
     assert_eq!(err.to_string(), "OpenCapture failed\ntraceback detail");
 }
