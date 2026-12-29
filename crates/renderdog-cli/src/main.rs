@@ -1,3 +1,3 @@
-fn main() {
-    eprintln!("renderdog CLI bootstrap placeholder");
+fn main() -> std::process::ExitCode {
+    renderdog_cli::run()
 }
