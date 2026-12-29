@@ -7,6 +7,10 @@
 //!
 //! - `RENDERDOG_SYS_REGEN_BINDINGS=1 cargo build -p renderdog-sys --features bindgen`
 //! - or `python scripts/regen_bindings.py` from the workspace root
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/Latias94/renderdog/main/assets/icon.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/Latias94/renderdog/main/assets/icon.svg"
+)]
 #![allow(non_camel_case_types)]
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]

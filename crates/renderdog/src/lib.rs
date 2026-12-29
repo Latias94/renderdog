@@ -1,3 +1,7 @@
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/Latias94/renderdog/main/assets/icon.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/Latias94/renderdog/main/assets/icon.svg"
+)]
 #![doc = include_str!("../README.md")]
 #![warn(missing_docs)]
 

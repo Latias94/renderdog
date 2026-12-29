@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Latias94/renderdog/main/assets/icon.svg" width="96" height="96" alt="renderdog icon" />
+</p>
+
 # renderdog-cli
 
 Zero-compile, persistent-session RenderDoc CLI (`renderdog`) for AI agents, graphics engineers, and CI pipelines on Windows and Linux.

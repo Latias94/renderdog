@@ -26,7 +26,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Extract version from tag
         id: version
@@ -113,7 +113,7 @@ jobs:
     timeout-minutes: 30
     needs: validate
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -161,7 +161,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             archive: zip
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -194,7 +194,7 @@ jobs:
           "$hash  $stage.zip" | Set-Content -Path "dist/$stage.zip.sha256" -Encoding ASCII
 
       - name: Upload release archive artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.target }}
           path: |
@@ -204,31 +204,62 @@ jobs:
           if-no-files-found: error
 
   publish-crates:
-    name: Publish crates to crates.io
+    name: Publish crates to crates.io (OIDC)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: verify
+    environment: crates.io
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Publish renderdog-sys
-        run: cargo publish --locked -p renderdog-sys --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
+      - name: Authenticate with crates.io (OIDC)
+        id: crates-io-auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-      - name: Publish renderdog
+      - name: Publish workspace crates in dependency order
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token }}
         run: |
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if cargo publish --locked -p renderdog --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"; then
-              exit 0
-            fi
-            echo "renderdog publish attempt $i failed; waiting for crates.io index..."
-            sleep 30
-          done
-          exit 1
+          set -euo pipefail
 
-      - name: Publish renderdog-cli
-        run: cargo publish --locked -p renderdog-cli --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
+          publish_crate() {
+            local package="$1"
+            local attempt output
+
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              if output="$(cargo publish --locked -p "$package" 2>&1)"; then
+                printf '%s\n' "$output"
+                return 0
+              fi
+
+              printf '%s\n' "$output"
+
+              if printf '%s\n' "$output" | grep -Eqi 'already (uploaded|published|exists)|is already uploaded'; then
+                echo "$package is already published; skipping."
+                return 0
+              fi
+
+              if printf '%s\n' "$output" | grep -Eqi 'do not support creating new crates|status 401|status 403|unauthorized|forbidden|authentication failed|this token does not have'; then
+                echo "::error::$package publish rejected by crates.io OIDC; ensure Trusted Publishing (workflow=release.yml, environment=crates.io) is bound and any brand-new crate has been published once manually." >&2
+                return 1
+              fi
+
+              echo "$package publish failed (attempt $attempt), waiting 30s for crates.io index..."
+              sleep 30
+            done
+
+            return 1
+          }
+
+          publish_crate renderdog-sys
+          publish_crate renderdog
+          publish_crate renderdog-cli
 
   github-release:
     name: Create GitHub Release
@@ -238,10 +269,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: dist-*
           path: release-assets
@@ -253,15 +284,30 @@ jobs:
           cat release-assets/SHA256SUMS.txt
 
       - name: Extract release notes from CHANGELOG.md
-        id: notes
-        uses: ffurrer2/extract-release-notes@v2
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          heading = f"## [{version}]"
+          start = text.find(heading)
+          if start == -1:
+              raise SystemExit(f"CHANGELOG.md missing heading {heading}")
+          after = text.find("\n", start)
+          body_start = len(text) if after == -1 else after + 1
+          next_heading = text.find("\n## [", body_start)
+          notes = text[body_start:] if next_heading == -1 else text[body_start:next_heading]
+          Path("release-assets/RELEASE_NOTES.md").write_text(notes.strip() + "\n", encoding="utf-8")
+          PY
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
-          body: ${{ steps.notes.outputs.release_notes }}
+          body_path: release-assets/RELEASE_NOTES.md
           files: |
             release-assets/renderdog-*.tar.gz
             release-assets/renderdog-*.zip

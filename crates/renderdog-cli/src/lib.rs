@@ -1,5 +1,9 @@
 //! Zero-compile, persistent-session RenderDoc CLI (`renderdog`) library entrypoint
 //! and NDJSON-RPC [`protocol`] definitions.
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/Latias94/renderdog/main/assets/icon.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/Latias94/renderdog/main/assets/icon.svg"
+)]
 #![warn(missing_docs)]
 
 mod assert_cmd;

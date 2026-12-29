@@ -1,13 +1,24 @@
-# renderdog
+<p align="center">
+  <img src="assets/icon.svg" width="128" height="128" alt="renderdog icon" />
+</p>
 
-[![CI](https://github.com/Latias94/renderdog/actions/workflows/ci.yml/badge.svg)](https://github.com/Latias94/renderdog/actions/workflows/ci.yml)
-[![crates.io](https://img.shields.io/crates/v/renderdog.svg)](https://crates.io/crates/renderdog)
-[![docs.rs](https://docs.rs/renderdog/badge.svg)](https://docs.rs/renderdog)
-[![MSRV](https://img.shields.io/badge/MSRV-1.89-blue.svg)](Cargo.toml)
+<h1 align="center">renderdog</h1>
 
-**Modern Rust RenderDoc 1.7 in-application SDK + zero-compile, persistent-session AI graphics debugging CLI for Windows & Linux.**
+<p align="center">
+  <strong>Modern Rust RenderDoc 1.7 in-application SDK + zero-compile, persistent-session AI graphics debugging CLI for Windows &amp; Linux.</strong>
+</p>
 
-This project is **not affiliated with RenderDoc**. RenderDoc is developed by Baldur Karlsson at <https://github.com/baldurk/renderdoc>.
+<p align="center">
+  <a href="https://github.com/Latias94/renderdog/actions/workflows/ci.yml"><img src="https://github.com/Latias94/renderdog/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://crates.io/crates/renderdog"><img src="https://img.shields.io/crates/v/renderdog.svg" alt="crates.io" /></a>
+  <a href="https://docs.rs/renderdog"><img src="https://docs.rs/renderdog/badge.svg" alt="docs.rs" /></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/MSRV-1.89-blue.svg" alt="MSRV 1.89" /></a>
+  <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
+</p>
+
+<p align="center">
+  <sub>This project is <strong>not affiliated with RenderDoc</strong>. RenderDoc is developed by Baldur Karlsson at <a href="https://github.com/baldurk/renderdoc">baldurk/renderdoc</a>.</sub>
+</p>
 
 ---
 
