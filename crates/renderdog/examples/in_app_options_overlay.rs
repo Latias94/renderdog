@@ -1,17 +1,17 @@
-use renderdog::{CaptureOption, InputButton, OverlayBits, RenderDocInApp};
+use renderdog::{CaptureOption, InAppError, InputButton, OverlayBits, RenderDocInApp};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let rd = RenderDocInApp::new()?;
+    let rd = match RenderDocInApp::connect_injected() {
+        Ok(rd) => rd,
+        Err(InAppError::NotAvailable) => return Ok(()),
+        Err(error) => return Err(Box::new(error)),
+    };
 
     let (major, minor, patch) = rd.get_api_version()?;
     println!("RenderDoc API: {major}.{minor}.{patch}");
     println!("Requested version: {:?}", rd.requested_version());
 
-    // Configure capture output (template is interpreted by RenderDoc).
-    // See RenderDoc docs for supported tokens such as {app} / {frame} / {timestamp}.
-    rd.set_capture_file_path_template("artifacts/renderdoc/{app}_{timestamp}_{frame}.rdc")?;
-    rd.set_capture_title("renderdog: in-app options/overlay example")?;
-    rd.set_capture_file_comments(None, "Captured via renderdog in-app API example")?;
+    rd.set_capture_file_path_template("captures/main")?;
 
     // Capture options: set a few safe defaults.
     rd.set_capture_option_u32(CaptureOption::ApiValidation, 1)?;
@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Overlay: keep it minimal (enabled + capture list).
     rd.mask_overlay_bits_flags(
-        OverlayBits::ALL,
+        OverlayBits::empty(),
         OverlayBits::ENABLED | OverlayBits::CAPTURE_LIST,
     )?;
 

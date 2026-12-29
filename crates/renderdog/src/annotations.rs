@@ -162,12 +162,12 @@ impl From<AnnotationTarget> for AnnotationValue<'_> {
 
 pub(crate) struct PreparedAnnotationTarget {
     raw: *mut c_void,
-    gl: Option<Box<sys::RENDERDOC_GLResourceReference>>,
+    gl: Option<sys::RENDERDOC_GLResourceReference>,
 }
 
 impl PreparedAnnotationTarget {
     pub(crate) fn as_ptr(&mut self) -> *mut c_void {
-        if let Some(gl) = self.gl.as_deref_mut() {
+        if let Some(gl) = self.gl.as_mut() {
             (gl as *mut sys::RENDERDOC_GLResourceReference).cast()
         } else {
             self.raw
@@ -181,7 +181,7 @@ impl AnnotationTarget {
             Self::Raw(raw) => PreparedAnnotationTarget { raw, gl: None },
             Self::Gl(gl) => PreparedAnnotationTarget {
                 raw: ptr::null_mut(),
-                gl: Some(Box::new(gl.into_sys())),
+                gl: Some(gl.into_sys()),
             },
         }
     }
@@ -192,11 +192,16 @@ pub(crate) struct PreparedAnnotationValue {
     pub(crate) vector_width: u32,
     value: Option<sys::RENDERDOC_AnnotationValue>,
     _string: Option<CString>,
-    _gl: Option<Box<sys::RENDERDOC_GLResourceReference>>,
+    gl: Option<sys::RENDERDOC_GLResourceReference>,
 }
 
 impl PreparedAnnotationValue {
-    pub(crate) fn as_ptr(&self) -> *const sys::RENDERDOC_AnnotationValue {
+    pub(crate) fn as_ptr(&mut self) -> *const sys::RENDERDOC_AnnotationValue {
+        // Resolve the address after the prepared value has reached its final
+        // location. Both the union and the GL reference live through the FFI call.
+        if let (Some(gl), Some(value)) = (&mut self.gl, &mut self.value) {
+            value.apiObject = ptr::from_mut(gl).cast();
+        }
         self.value
             .as_ref()
             .map_or(ptr::null(), |value| value as *const _)
@@ -211,14 +216,14 @@ impl<'a> AnnotationValue<'a> {
                 vector_width: 0,
                 value: None,
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Bool(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Bool,
                 vector_width: 1,
                 value: Some(sys::RENDERDOC_AnnotationValue { boolean: value }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::BoolVector(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Bool,
@@ -229,14 +234,14 @@ impl<'a> AnnotationValue<'a> {
                     },
                 }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Int32(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Int32,
                 vector_width: 1,
                 value: Some(sys::RENDERDOC_AnnotationValue { int32: value }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Int32Vector(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Int32,
@@ -247,14 +252,14 @@ impl<'a> AnnotationValue<'a> {
                     },
                 }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::UInt32(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_UInt32,
                 vector_width: 1,
                 value: Some(sys::RENDERDOC_AnnotationValue { uint32: value }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::UInt32Vector(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_UInt32,
@@ -265,14 +270,14 @@ impl<'a> AnnotationValue<'a> {
                     },
                 }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Int64(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Int64,
                 vector_width: 1,
                 value: Some(sys::RENDERDOC_AnnotationValue { int64: value }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Int64Vector(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Int64,
@@ -283,14 +288,14 @@ impl<'a> AnnotationValue<'a> {
                     },
                 }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::UInt64(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_UInt64,
                 vector_width: 1,
                 value: Some(sys::RENDERDOC_AnnotationValue { uint64: value }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::UInt64Vector(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_UInt64,
@@ -301,14 +306,14 @@ impl<'a> AnnotationValue<'a> {
                     },
                 }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Float32(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Float,
                 vector_width: 1,
                 value: Some(sys::RENDERDOC_AnnotationValue { float32: value }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Float32Vector(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Float,
@@ -319,14 +324,14 @@ impl<'a> AnnotationValue<'a> {
                     },
                 }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Float64(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Double,
                 vector_width: 1,
                 value: Some(sys::RENDERDOC_AnnotationValue { float64: value }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
             Self::Float64Vector(value) => Ok(PreparedAnnotationValue {
                 value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_Double,
@@ -337,41 +342,33 @@ impl<'a> AnnotationValue<'a> {
                     },
                 }),
                 _string: None,
-                _gl: None,
+                gl: None,
             }),
+            // RenderDoc 1.47 rejects nonzero widths for strings and API objects
+            // with status 3. Only numeric and boolean values have components.
             Self::String(value) => {
                 let string = CString::new(value)?;
                 let ptr = string.as_ptr();
                 Ok(PreparedAnnotationValue {
                     value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_String,
-                    vector_width: 1,
+                    vector_width: 0,
                     value: Some(sys::RENDERDOC_AnnotationValue { string: ptr }),
                     _string: Some(string),
-                    _gl: None,
+                    gl: None,
                 })
             }
-            Self::ApiObject(target) => match target {
-                AnnotationTarget::Raw(raw) => Ok(PreparedAnnotationValue {
+            Self::ApiObject(target) => {
+                let target = target.prepare();
+                Ok(PreparedAnnotationValue {
                     value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_APIObject,
-                    vector_width: 1,
-                    value: Some(sys::RENDERDOC_AnnotationValue { apiObject: raw }),
+                    vector_width: 0,
+                    value: Some(sys::RENDERDOC_AnnotationValue {
+                        apiObject: target.raw,
+                    }),
                     _string: None,
-                    _gl: None,
-                }),
-                AnnotationTarget::Gl(gl) => {
-                    let gl = Box::new(gl.into_sys());
-                    let ptr = (gl.as_ref() as *const sys::RENDERDOC_GLResourceReference).cast_mut();
-                    Ok(PreparedAnnotationValue {
-                        value_type: sys::RENDERDOC_AnnotationType::eRENDERDOC_APIObject,
-                        vector_width: 1,
-                        value: Some(sys::RENDERDOC_AnnotationValue {
-                            apiObject: ptr.cast(),
-                        }),
-                        _string: None,
-                        _gl: Some(gl),
-                    })
-                }
-            },
+                    gl: target.gl,
+                })
+            }
         }
     }
 }
@@ -392,8 +389,64 @@ mod tests {
     }
 
     #[test]
-    fn gl_annotation_target_produces_pointer() {
-        let mut prepared = AnnotationTarget::Gl(GlResourceReference::new(0x82E1, 7)).prepare();
-        assert!(!prepared.as_ptr().is_null());
+    fn non_vector_values_use_zero_width_and_keep_their_payloads() {
+        let mut empty = AnnotationValue::Empty.prepare().unwrap();
+        assert_eq!(empty.vector_width, 0);
+        assert!(empty.as_ptr().is_null());
+
+        let mut text = AnnotationValue::String("example").prepare().unwrap();
+        assert_eq!(text.vector_width, 0);
+        assert_eq!(
+            unsafe { std::ffi::CStr::from_ptr((*text.as_ptr()).string) },
+            c"example"
+        );
+        assert!(AnnotationValue::String("a\0b").prepare().is_err());
+
+        let mut object = 42;
+        let raw = ptr::from_mut(&mut object).cast::<c_void>();
+        let target = AnnotationTarget::from(raw);
+        assert_eq!(target.prepare().as_ptr(), raw);
+        let mut value = AnnotationValue::ApiObject(target).prepare().unwrap();
+        assert_eq!(value.vector_width, 0);
+        assert_eq!(unsafe { (*value.as_ptr()).apiObject }, raw);
+    }
+
+    #[test]
+    fn gl_resource_is_preserved_as_target_and_value() {
+        let target = AnnotationTarget::from(GlResourceReference::new(0x82E1, 7));
+        let mut prepared = target.prepare();
+        let mut value = AnnotationValue::from(target).prepare().unwrap();
+        assert_eq!(value.vector_width, 0);
+        for raw in [prepared.as_ptr(), unsafe { (*value.as_ptr()).apiObject }] {
+            assert!(!raw.is_null());
+            let gl = unsafe { &*raw.cast::<sys::RENDERDOC_GLResourceReference>() };
+            assert_eq!((gl.identifier, gl.name), (0x82E1, 7));
+        }
+    }
+
+    #[test]
+    fn scalar_and_vector_widths() {
+        use AnnotationValue::*;
+        use AnnotationVector::*;
+        macro_rules! widths {
+            ($scalar:ident, $vector:ident, $v:expr) => {
+                for (value, expected) in [
+                    ($scalar($v), 1),
+                    ($vector(D1([$v])), 1),
+                    ($vector(D2([$v; 2])), 2),
+                    ($vector(D3([$v; 3])), 3),
+                    ($vector(D4([$v; 4])), 4),
+                ] {
+                    assert_eq!(value.prepare().unwrap().vector_width, expected, "{value:?}");
+                }
+            };
+        }
+        widths!(Bool, BoolVector, true);
+        widths!(Int32, Int32Vector, -1);
+        widths!(UInt32, UInt32Vector, 1);
+        widths!(Int64, Int64Vector, -1);
+        widths!(UInt64, UInt64Vector, 1);
+        widths!(Float32, Float32Vector, 1.5);
+        widths!(Float64, Float64Vector, 1.5);
     }
 }
