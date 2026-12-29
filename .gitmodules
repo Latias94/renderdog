@@ -1,4 +1,0 @@
-[submodule "third-party/renderdoc"]
-	path = third-party/renderdoc
-	url = https://github.com/baldurk/renderdoc.git
-	branch = v1.x

@@ -3,9 +3,14 @@ name: Dist (binaries)
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and upload (e.g. v0.4.0)"
+        required: true
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.release.tag_name }}
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 permissions:
@@ -40,11 +45,15 @@ jobs:
         run: cargo install cargo-dist --version 0.30.3 --locked
 
       - name: Build dist artifacts
-        run: dist build -a local -t ${{ matrix.target }} --tag ${{ github.event.release.tag_name }}
+        env:
+          DIST_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: dist build -a local -t ${{ matrix.target }} --tag "$DIST_TAG"
 
       - name: Upload assets to GitHub Release
+        env:
+          DIST_TAG: ${{ github.event.release.tag_name || inputs.tag }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name }}
+          tag_name: ${{ env.DIST_TAG }}
           files: |
-            target/distrib/renderdog-mcp-${{ matrix.target }}.*
+            target/distrib/renderdog-cli-${{ matrix.target }}.*

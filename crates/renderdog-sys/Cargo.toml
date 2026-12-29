@@ -2,12 +2,21 @@
 name = "renderdog-sys"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
-description = "Low-level RenderDoc in-application API FFI bindings (pregenerated, optional bindgen regen)."
+description = "Low-level RenderDoc in-application API (1.0-1.7) FFI bindings with pregenerated bindings and vendored renderdoc_app.h."
 readme = "README.md"
+keywords = ["renderdoc", "ffi", "graphics", "debugging"]
+categories = ["external-ffi-bindings", "development-tools::debugging", "graphics"]
+include = [
+    "Cargo.toml",
+    "README.md",
+    "build.rs",
+    "src/**",
+    "vendor/**",
+]
 
 [lib]
 path = "src/lib.rs"

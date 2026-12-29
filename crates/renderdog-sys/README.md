@@ -1,15 +1,17 @@
 # renderdog-sys
 
-Low-level FFI bindings for RenderDoc's in-application API (`renderdoc_app.h`).
+Low-level FFI bindings for RenderDoc's in-application API (`renderdoc_app.h`, API 1.0–1.7).
 
-Repository: https://github.com/Latias94/renderdog
+This crate ships:
+- pregenerated Rust bindings (`src/bindings_pregenerated.rs`) so downstream crates and `docs.rs` never require `libclang`, and
+- a single vendored MIT-licensed `vendor/renderdoc_app.h` (see `vendor/SOURCE.md` for upstream tag/commit/SHA-256).
 
-This crate ships pregenerated bindings for docs.rs. Maintainers can regenerate bindings via:
+## Regenerating bindings (maintainers)
 
-- `RENDERDOG_SYS_REGEN_BINDINGS=1 cargo build -p renderdog-sys --features bindgen`
-- `python scripts/regen_bindings.py`
+```bash
+python3 scripts/regen_bindings.py
+# or verify without writing:
+python3 scripts/regen_bindings.py --check
+```
 
-Binding regeneration requires either the workspace `third-party/renderdoc` submodule or an
-explicit `RENDERDOG_SYS_HEADER=/path/to/renderdoc_app.h`.
-
-See the [workspace README](../../README.md) for overall project goals and setup.
+You can also override the header path via `RENDERDOG_SYS_HEADER=/path/to/renderdoc_app.h`.

@@ -34,37 +34,35 @@ jobs:
           import os
           import re
           import tomllib
-          
+
           version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
           if not re.fullmatch(r"\d+\.\d+\.\d+", version):
               raise SystemExit(f"Invalid tag version: {version}")
-          
+
           def load_toml(path: str) -> dict:
               with open(path, "rb") as f:
                   return tomllib.load(f)
-          
+
           root = load_toml("Cargo.toml")
           ws_version = root["workspace"]["package"]["version"]
           if ws_version != version:
               raise SystemExit(
                   f"Tag v{version} does not match workspace.package.version={ws_version}"
               )
-          
+
           crates = [
               ("renderdog-sys", "crates/renderdog-sys/Cargo.toml"),
               ("renderdog", "crates/renderdog/Cargo.toml"),
-              ("renderdog-automation", "crates/renderdog-automation/Cargo.toml"),
-              ("renderdog-winit", "crates/renderdog-winit/Cargo.toml"),
-              ("renderdog-mcp", "crates/renderdog-mcp/Cargo.toml"),
+              ("renderdog-cli", "crates/renderdog-cli/Cargo.toml"),
           ]
           internal = {name for name, _ in crates}
-          
+
           def iter_dep_tables(manifest: dict):
               for key in ("dependencies", "dev-dependencies", "build-dependencies"):
                   table = manifest.get(key)
                   if isinstance(table, dict):
                       yield table
-          
+
               target = manifest.get("target")
               if not isinstance(target, dict):
                   return
@@ -75,7 +73,7 @@ jobs:
                       table = cfg.get(key)
                       if isinstance(table, dict):
                           yield table
-          
+
           def normalize_version(dep_value):
               if isinstance(dep_value, str):
                   return dep_value
@@ -84,10 +82,10 @@ jobs:
                   if isinstance(v, str):
                       return v
               return None
-          
+
           bad_versions = {}
           bad_internal_deps = {}
-          
+
           for crate_name, manifest_path in crates:
               manifest = load_toml(manifest_path)
               pkg = manifest.get("package", {})
@@ -95,7 +93,7 @@ jobs:
                   raise SystemExit(
                       f"{manifest_path}: package.name={pkg.get('name')} (expected {crate_name})"
                   )
-          
+
               pkg_version = pkg.get("version")
               if isinstance(pkg_version, str):
                   if pkg_version != version:
@@ -105,25 +103,22 @@ jobs:
                       bad_versions[crate_name] = pkg_version
               else:
                   bad_versions[crate_name] = pkg_version
-          
+
               for deps in iter_dep_tables(manifest):
                   for dep_name, dep_value in deps.items():
                       if dep_name not in internal:
                           continue
                       dep_version = normalize_version(dep_value)
-                      if dep_version is None:
+                      if dep_version is None or dep_version != version:
                           bad_internal_deps.setdefault(crate_name, {})[dep_name] = dep_value
-                          continue
-                      if dep_version != version:
-                          bad_internal_deps.setdefault(crate_name, {})[dep_name] = dep_version
-          
+
           if bad_versions:
               raise SystemExit(f"Crate package versions do not match v{version}: {bad_versions}")
           if bad_internal_deps:
               raise SystemExit(
                   f"Internal dependency versions do not match v{version}: {bad_internal_deps}"
               )
-          
+
           print(f"OK: v{version} matches workspace + crates")
           PY
 
@@ -150,21 +145,19 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Test (nextest)
-        run: cargo nextest run --workspace
+        run: cargo nextest run --workspace --all-features
 
       - name: Test (doc)
-        run: cargo test --workspace --doc
+        run: cargo test --workspace --doc --all-features
 
       - name: Cargo package (renderdog-sys)
         run: cargo package -p renderdog-sys
-      - name: Cargo package (renderdog-automation)
-        run: cargo package -p renderdog-automation
-      # NOTE: We intentionally do not run `cargo package` for downstream crates here.
-      # For workspace crates, packaging simulates crates.io publishing and may require
-      # published dependencies in the crates.io index.
+
+      - name: Cargo package (renderdog-cli)
+        run: cargo package -p renderdog-cli
 
   publish:
     name: Publish to crates.io
@@ -183,17 +176,6 @@ jobs:
       - name: Publish renderdog-sys
         run: cargo publish -p renderdog-sys --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
 
-      - name: Publish renderdog-automation
-        run: |
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if cargo publish -p renderdog-automation --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"; then
-              exit 0
-            fi
-            echo "renderdog-automation publish failed (attempt $i), waiting for crates.io index..."
-            sleep 30
-          done
-          exit 1
-
       - name: Publish renderdog
         run: |
           for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -205,27 +187,8 @@ jobs:
           done
           exit 1
 
-      - name: Publish renderdog-winit
-        run: |
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if cargo publish -p renderdog-winit --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"; then
-              exit 0
-            fi
-            echo "renderdog-winit publish failed (attempt $i), waiting for crates.io index..."
-            sleep 30
-          done
-          exit 1
-
-      - name: Publish renderdog-mcp
-        run: |
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if cargo publish -p renderdog-mcp --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"; then
-              exit 0
-            fi
-            echo "renderdog-mcp publish failed (attempt $i), waiting for crates.io index..."
-            sleep 30
-          done
-          exit 1
+      - name: Publish renderdog-cli
+        run: cargo publish -p renderdog-cli --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
 
   github-release:
     name: Create GitHub release

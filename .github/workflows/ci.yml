@@ -15,12 +15,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: check pregenerated bindings
+      - name: Check pregenerated bindings against vendored renderdoc_app.h
         run: python3 scripts/regen_bindings.py --check
+
+  python38-syntax:
+    name: Embedded Python 3.8 compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse embedded worker scripts with Python 3.8 AST
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+
+          py_dir = Path("crates/renderdog-cli/python")
+          files = sorted(py_dir.glob("*.py")) if py_dir.is_dir() else []
+          for path in files:
+              ast.parse(path.read_text(encoding="utf-8"), filename=str(path), feature_version=(3, 8))
+              print(f"OK (py3.8 AST): {path}")
+          PY
 
   lint:
     name: Lint (fmt + clippy)
@@ -34,7 +50,7 @@ jobs:
       - name: cargo fmt
         run: cargo fmt --all -- --check
       - name: cargo clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
   package:
     name: Package (smoke)
@@ -45,8 +61,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: cargo package (renderdog-sys)
         run: cargo package -p renderdog-sys
-      - name: cargo package (renderdog-automation)
-        run: cargo package -p renderdog-automation
+      - name: cargo package (renderdog-cli)
+        run: cargo package -p renderdog-cli
 
   test:
     name: Test (${{ matrix.os }})
@@ -61,17 +77,18 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - uses: Swatinem/rust-cache@v2
       - name: cargo nextest
-        run: cargo nextest run --workspace
+        run: cargo nextest run --workspace --all-features
       - name: cargo test (doc)
-        run: cargo test --workspace --doc
+        run: cargo test --workspace --doc --all-features
 
   check-macos:
-    name: Check (macOS, best-effort)
+    name: Check (macOS no-op SDK build)
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: cargo check
-        run: cargo check --workspace
+      - name: cargo test (renderdog SDK on macOS)
+        run: cargo test -p renderdog --all-features
+      - name: cargo check (workspace)
+        run: cargo check --workspace --all-features

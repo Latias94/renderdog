@@ -1,16 +1,12 @@
-//! Low-level FFI bindings for RenderDoc's in-application API (`renderdoc_app.h`).
+//! Low-level FFI bindings for RenderDoc's in-application API (`renderdoc_app.h`, API 1.0–1.7).
 //!
-//! This crate ships with pregenerated bindings for docs.rs and for environments where `bindgen`
-//! (libclang) is not available. At build time, `build.rs` writes `OUT_DIR/bindings.rs` which is
-//! then included by this crate.
+//! This crate ships pregenerated bindings and a single vendored MIT-licensed `renderdoc_app.h`
+//! so downstream builds and `docs.rs` never require `libclang` or a Git submodule.
 //!
-//! Maintainers can regenerate bindings with:
+//! Maintainers can regenerate bindings from the vendored header (or `RENDERDOG_SYS_HEADER`):
 //!
 //! - `RENDERDOG_SYS_REGEN_BINDINGS=1 cargo build -p renderdog-sys --features bindgen`
 //! - or `python scripts/regen_bindings.py` from the workspace root
-//!
-//! Regeneration requires either the workspace `third-party/renderdoc` submodule or
-//! `RENDERDOG_SYS_HEADER=/path/to/renderdoc_app.h`.
 #![allow(non_camel_case_types)]
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]

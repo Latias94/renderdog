@@ -2,23 +2,28 @@
 name = "renderdog"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 readme = "README.md"
-description = "RenderDoc in-application API wrapper + automation helpers + an MCP server."
-keywords = ["renderdoc", "graphics", "debugging", "mcp"]
+description = "Safe Rust RenderDoc in-application API (1.0-1.7) wrapper with zero-load injected detection, RAII frame capture guards, and structured 1.7 annotations."
+keywords = ["renderdoc", "graphics", "debugging", "vulkan", "d3d12"]
 categories = ["api-bindings", "development-tools::debugging", "graphics"]
 
+[features]
+default = []
+raw-window-handle = ["dep:raw-window-handle"]
+
 [dependencies]
+bitflags = "2.10"
+raw-window-handle = { version = "0.6", optional = true }
+renderdog-sys = { version = "0.4.0", path = "../renderdog-sys" }
 thiserror = "2"
-renderdog-sys = { version = "0.3.0", path = "../renderdog-sys" }
-bitflags = "2.10.0"
-libloading = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
 
-[target.'cfg(all(unix, target_os = "linux"))'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+libloading = "0.8"
