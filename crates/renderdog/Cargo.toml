@@ -17,7 +17,7 @@ raw-window-handle = ["dep:raw-window-handle"]
 
 [dependencies]
 bitflags = "2.10"
-raw-window-handle = { version = "0.6", optional = true }
+raw-window-handle = { version = "0.6", features = ["std"], optional = true }
 renderdog-sys = { version = "0.4.0", path = "../renderdog-sys" }
 thiserror = "2"
 
