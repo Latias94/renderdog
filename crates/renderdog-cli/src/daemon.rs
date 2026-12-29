@@ -354,7 +354,9 @@ impl<'a> Manager<'a> {
                     if self.options.strict {
                         return Err(msg.into());
                     }
-                    eprintln!("warning: {msg}");
+                    if !self.options.quiet {
+                        eprintln!("warning: {msg}");
+                    }
                 }
                 reused = Some(r);
             }

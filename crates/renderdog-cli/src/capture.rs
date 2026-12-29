@@ -15,6 +15,9 @@ use std::{
 };
 
 pub fn thumb(rdc: &Path, output: &Path) -> Result<Value> {
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
     let out = Command::new(Tools::find()?.cmd)
         .args(["thumb", "-o"])
         .arg(output)

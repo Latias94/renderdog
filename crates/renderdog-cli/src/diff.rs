@@ -46,6 +46,9 @@ fn decode(path: &Path) -> Result<Image> {
     })
 }
 fn write_png(path: &Path, width: u32, height: u32, data: &[u8]) -> Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
     let mut encoder = png::Encoder::new(File::create(path)?, width, height);
     encoder.set_color(ColorType::Rgba);
     encoder.set_depth(BitDepth::Eight);
@@ -80,6 +83,9 @@ fn compare(a: &Path, b: &Path, tolerance: f64, save: Option<&Path>) -> Result<Me
             other.width, other.height
         )
         .into());
+    }
+    if width == 0 || height == 0 {
+        return Err("PNG image has zero dimensions".into());
     }
     let total_pixels = u64::from(width) * u64::from(height);
     let mut heat = save.map(|_| Vec::with_capacity(data.len()));
@@ -180,7 +186,10 @@ fn extract(
         Ok(counts)
     })();
     if session.launched {
-        manager.close_key(&session.key, Some(&session.record.instance_id))?;
+        let close_res = manager.close_key(&session.key, Some(&session.record.instance_id));
+        if result.is_ok() {
+            close_res?;
+        }
     }
     result
 }

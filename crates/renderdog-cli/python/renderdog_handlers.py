@@ -455,6 +455,24 @@ def state(ctx, p):
                 index_buffer=_fields(pipe.GetIBuffer(), buf), **_outputs(ctx, pipe))
 
 
+def _used_descriptor(ctx, used):
+    access = getattr(used, "access", None)
+    desc = getattr(used, "descriptor", None)
+    rid = getattr(desc, "resource", ctx.rd.ResourceId.Null()) if desc is not None else ctx.rd.ResourceId.Null()
+    row = _fields(desc, "type byteOffset byteSize firstMip firstSlice elementByteSize bufferStructCount") if desc is not None else {}
+    row.update(
+        stage=enum_name(getattr(access, "stage", "")) if access is not None else "",
+        access_type=enum_name(getattr(access, "type", "")) if access is not None else "",
+        descriptor_store=str(getattr(access, "descriptorStore", ctx.rd.ResourceId.Null())) if access is not None else str(ctx.rd.ResourceId.Null()),
+        index=getattr(access, "index", 0) if access is not None else 0,
+        array_element=getattr(access, "arrayElement", 0) if access is not None else 0,
+        statically_unused=bool(getattr(access, "staticallyUnused", False)) if access is not None else False,
+        resource_id=str(rid),
+        resource_name=ctx.res_name(rid),
+    )
+    return row
+
+
 def bindings(ctx, p):
     eid = ctx.select(p)
     pipe = ctx.controller.GetPipelineState()
@@ -476,7 +494,15 @@ def bindings(ctx, p):
                 entries.append(binding)
             row[key] = entries
         stages[name] = row
-    return dict(event_id=eid, stages=stages, **_outputs(ctx, pipe))
+    used_descriptors = None
+    if hasattr(pipe, "GetAllUsedDescriptors"):
+        requested = (p.get("stage") or "").casefold()
+        requested = STAGE_ALIASES.get(requested, requested).casefold()
+        entries = [_used_descriptor(ctx, u) for u in pipe.GetAllUsedDescriptors(only_used)]
+        if requested:
+            entries = [e for e in entries if e["stage"].casefold() == requested]
+        used_descriptors = entries
+    return dict(event_id=eid, stages=stages, used_descriptors=used_descriptors, **_outputs(ctx, pipe))
 
 
 def shaders(ctx, p):
@@ -600,6 +626,9 @@ def _save(ctx, p, explicit):
     eid = ctx.select(p)
     tex = _texture(ctx, p, explicit)
     mip, layer, sample = _subresource(tex, p)
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     save = ctx.rd.TextureSave()
     save.resourceId = tex.resourceId
     save.destType = getattr(ctx.rd.FileType, fmt)

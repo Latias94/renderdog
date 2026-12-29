@@ -550,10 +550,11 @@ impl RenderDocInApp {
             return Err(InAppError::InvalidCaptureIndex);
         }
 
-        while buf.last().copied() == Some(0) {
-            buf.pop();
-        }
-        let s = std::str::from_utf8(&buf).map_err(|_| InAppError::InvalidUtf8)?;
+        let bytes = match CStr::from_bytes_until_nul(&buf) {
+            Ok(cstr) => cstr.to_bytes(),
+            Err(_) => &buf,
+        };
+        let s = std::str::from_utf8(bytes).map_err(|_| InAppError::InvalidUtf8)?;
 
         Ok((s.to_string(), timestamp))
     }
