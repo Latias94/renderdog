@@ -1,4 +1,5 @@
 #![doc = include_str!("../README.md")]
+#![warn(missing_docs)]
 
 #[cfg(feature = "raw-window-handle")]
 mod window;
@@ -13,7 +14,11 @@ pub use annotations::*;
 pub use in_app::*;
 pub use settings::*;
 
+/// Raw FFI capture option enum re-exported from [`renderdog_sys`].
 pub type SysCaptureOption = RENDERDOC_CaptureOption;
+/// Raw FFI keyboard button enum re-exported from [`renderdog_sys`].
 pub type SysInputButton = RENDERDOC_InputButton;
+/// Raw FFI graphics device pointer alias re-exported from [`renderdog_sys`].
 pub type SysDevicePointer = RENDERDOC_DevicePointer;
+/// Raw FFI native window handle alias re-exported from [`renderdog_sys`].
 pub type SysWindowHandle = RENDERDOC_WindowHandle;

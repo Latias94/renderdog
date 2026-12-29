@@ -2,23 +2,39 @@ use bitflags::bitflags;
 
 use renderdog_sys as sys;
 
-/// RenderDoc capture options (strongly typed wrapper).
+/// Strongly typed RenderDoc capture options passed to
+/// [`crate::RenderDocInApp::set_capture_option_u32`] /
+/// [`crate::RenderDocInApp::set_capture_option_f32`] and their getters.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CaptureOption {
+    /// Allow the application to enable VSync (`1` = allow, `0` = force disable).
     AllowVSync,
+    /// Allow the application to enter exclusive fullscreen (`1` = allow, `0` = force disable).
     AllowFullscreen,
+    /// Enable graphics API validation layers and record debug messages into captures.
     ApiValidation,
+    /// Capture CPU callstacks for all recorded API events.
     CaptureCallstacks,
+    /// Restrict CPU callstack capture to draw/dispatch actions only (requires `CaptureCallstacks`).
     CaptureCallstacksOnlyDraws,
+    /// Pause startup for the specified number of seconds to allow attaching a native debugger.
     DelayForDebugger,
+    /// Enable out-of-bounds buffer write verification during capture.
     VerifyBufferAccess,
+    /// Hook into child processes spawned by the captured application.
     HookIntoChildren,
+    /// Include all live resources in captures even when unreferenced by the captured frame.
     RefAllResources,
+    /// Save initial states of all resources regardless of frame usage.
     SaveAllInitials,
+    /// Record all command lists created from startup rather than only during the captured frame.
     CaptureAllCmdLists,
+    /// Mute redundant API debug output messages in RenderDoc's log.
     DebugOutputMute,
+    /// Permit vendor extensions that RenderDoc does not officially support.
     AllowUnsupportedVendorExtensions,
+    /// Soft memory budget limit in megabytes for capture recording.
     SoftMemoryLimit,
 }
 
@@ -69,7 +85,7 @@ impl From<CaptureOption> for sys::RENDERDOC_CaptureOption {
     }
 }
 
-/// RenderDoc input buttons (strongly typed wrapper).
+/// Strongly typed keyboard input buttons for RenderDoc focus-toggle and capture hotkeys.
 #[allow(missing_docs)]
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -214,12 +230,19 @@ const fn overlay_bits(value: sys::RENDERDOC_OverlayBits) -> u32 {
 }
 
 bitflags! {
+    /// Bitmask controlling which elements RenderDoc draws in its in-application HUD overlay.
     pub struct OverlayBits: u32 {
+        /// Master toggle controlling whether the RenderDoc overlay is drawn at all.
         const ENABLED = overlay_bits(sys::RENDERDOC_OverlayBits::eRENDERDOC_Overlay_Enabled);
+        /// Display average frame time / FPS counter.
         const FRAME_RATE = overlay_bits(sys::RENDERDOC_OverlayBits::eRENDERDOC_Overlay_FrameRate);
+        /// Display monotonic frame number counter.
         const FRAME_NUMBER = overlay_bits(sys::RENDERDOC_OverlayBits::eRENDERDOC_Overlay_FrameNumber);
+        /// Display list of recent captures taken during this session.
         const CAPTURE_LIST = overlay_bits(sys::RENDERDOC_OverlayBits::eRENDERDOC_Overlay_CaptureList);
+        /// RenderDoc's default overlay bitmask.
         const DEFAULT = overlay_bits(sys::RENDERDOC_OverlayBits::eRENDERDOC_Overlay_Default);
+        /// All overlay bits enabled.
         const ALL = overlay_bits(sys::RENDERDOC_OverlayBits::eRENDERDOC_Overlay_All);
     }
 }

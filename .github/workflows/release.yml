@@ -6,21 +6,27 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   validate:
-    name: Validate tag/version
-    runs-on: ubuntu-latest
+    name: Validate tag, versions, and changelog
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Extract version from tag
         id: version
@@ -28,12 +34,13 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Ensure workspace/crate versions match tag
+      - name: Verify workspace, crate versions, and CHANGELOG entry
         run: |
           python3 - <<'PY'
           import os
           import re
           import tomllib
+          from pathlib import Path
 
           version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
           if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -62,19 +69,16 @@ jobs:
                   table = manifest.get(key)
                   if isinstance(table, dict):
                       yield table
-
               target = manifest.get("target")
-              if not isinstance(target, dict):
-                  return
-              for _, cfg in target.items():
-                  if not isinstance(cfg, dict):
-                      continue
-                  for key in ("dependencies", "dev-dependencies", "build-dependencies"):
-                      table = cfg.get(key)
-                      if isinstance(table, dict):
-                          yield table
+              if isinstance(target, dict):
+                  for cfg in target.values():
+                      if isinstance(cfg, dict):
+                          for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+                              table = cfg.get(key)
+                              if isinstance(table, dict):
+                                  yield table
 
-          def normalize_version(dep_value):
+          def dep_ver(dep_value):
               if isinstance(dep_value, str):
                   return dep_value
               if isinstance(dep_value, dict):
@@ -83,130 +87,182 @@ jobs:
                       return v
               return None
 
-          bad_versions = {}
-          bad_internal_deps = {}
-
           for crate_name, manifest_path in crates:
               manifest = load_toml(manifest_path)
               pkg = manifest.get("package", {})
               if pkg.get("name") != crate_name:
-                  raise SystemExit(
-                      f"{manifest_path}: package.name={pkg.get('name')} (expected {crate_name})"
-                  )
-
+                  raise SystemExit(f"{manifest_path}: unexpected package.name={pkg.get('name')}")
               pkg_version = pkg.get("version")
-              if isinstance(pkg_version, str):
-                  if pkg_version != version:
-                      bad_versions[crate_name] = pkg_version
-              elif isinstance(pkg_version, dict):
-                  if pkg_version.get("workspace") is not True:
-                      bad_versions[crate_name] = pkg_version
-              else:
-                  bad_versions[crate_name] = pkg_version
-
+              if not (pkg_version == version or (isinstance(pkg_version, dict) and pkg_version.get("workspace") is True)):
+                  raise SystemExit(f"{manifest_path}: mismatched package.version={pkg_version}")
               for deps in iter_dep_tables(manifest):
                   for dep_name, dep_value in deps.items():
-                      if dep_name not in internal:
-                          continue
-                      dep_version = normalize_version(dep_value)
-                      if dep_version is None or dep_version != version:
-                          bad_internal_deps.setdefault(crate_name, {})[dep_name] = dep_value
+                      if dep_name in internal and dep_ver(dep_value) != version:
+                          raise SystemExit(f"{manifest_path}: {dep_name} version mismatch ({dep_value})")
 
-          if bad_versions:
-              raise SystemExit(f"Crate package versions do not match v{version}: {bad_versions}")
-          if bad_internal_deps:
-              raise SystemExit(
-                  f"Internal dependency versions do not match v{version}: {bad_internal_deps}"
-              )
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          if f"## [{version}]" not in changelog:
+              raise SystemExit(f"CHANGELOG.md is missing section heading `## [{version}]`")
 
-          print(f"OK: v{version} matches workspace + crates")
+          print(f"OK: v{version} matches workspace, crates, and CHANGELOG.md")
           PY
 
-  test:
-    name: Test before publish
-    runs-on: ubuntu-latest
+  verify:
+    name: Hermetic pre-release verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     needs: validate
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      - name: Install nextest
-        uses: taiki-e/install-action@nextest
-
-      - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
 
       - name: Check formatting
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
-      - name: Test (nextest)
-        run: cargo nextest run --workspace --all-features
+      - name: Rustdoc
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --locked --workspace --all-features --no-deps
 
-      - name: Test (doc)
-        run: cargo test --workspace --doc --all-features
+      - name: Unit tests and doctests
+        run: |
+          cargo nextest run --locked --workspace --all-features
+          cargo test --locked --workspace --doc --all-features
 
-      - name: Cargo package (renderdog-sys)
-        run: cargo package -p renderdog-sys
+      - name: Embedded Python 3.8 unit tests
+        run: python3 -m unittest discover -s crates/renderdog-cli/python -v
 
-      - name: Cargo package (renderdog-cli)
-        run: cargo package -p renderdog-cli
+      - name: Package smoke checks
+        run: |
+          cargo package --locked -p renderdog-sys
+          cargo package --locked -p renderdog-cli
 
-  publish:
-    name: Publish to crates.io
-    runs-on: ubuntu-latest
-    needs: test
+  build-dist:
+    name: Build hermetic binary (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            archive: zip
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Build renderdog CLI (profile dist, locked)
+        run: cargo build --locked --profile dist -p renderdog-cli --bin renderdog
+
+      - name: Stage and archive Linux release
+        if: matrix.archive == 'tar.gz'
+        run: |
+          STAGE="renderdog-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "dist/${STAGE}/skills/renderdog"
+          cp target/dist/renderdog "dist/${STAGE}/renderdog"
+          cp skills/renderdog/SKILL.md "dist/${STAGE}/skills/renderdog/SKILL.md"
+          cp README.md LICENSE-MIT LICENSE-APACHE "dist/${STAGE}/"
+          tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
+          (cd dist && sha256sum "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256")
+
+      - name: Stage and archive Windows release
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $stage = "renderdog-$env:GITHUB_REF_NAME-${{ matrix.target }}"
+          $dir = "dist/$stage"
+          New-Item -ItemType Directory -Force -Path "$dir/skills/renderdog" | Out-Null
+          Copy-Item target/dist/renderdog.exe "$dir/renderdog.exe"
+          Copy-Item skills/renderdog/SKILL.md "$dir/skills/renderdog/SKILL.md"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE "$dir/"
+          Compress-Archive -Path $dir -DestinationPath "dist/$stage.zip" -Force
+          $hash = (Get-FileHash "dist/$stage.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $stage.zip" | Set-Content -Path "dist/$stage.zip.sha256" -Encoding ASCII
+
+      - name: Upload release archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: |
+            dist/renderdog-*.tar.gz
+            dist/renderdog-*.zip
+            dist/renderdog-*.sha256
+          if-no-files-found: error
+
+  publish-crates:
+    name: Publish crates to crates.io
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
 
       - name: Publish renderdog-sys
-        run: cargo publish -p renderdog-sys --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
+        run: cargo publish --locked -p renderdog-sys --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
 
       - name: Publish renderdog
         run: |
           for i in 1 2 3 4 5 6 7 8 9 10; do
-            if cargo publish -p renderdog --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"; then
+            if cargo publish --locked -p renderdog --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"; then
               exit 0
             fi
-            echo "renderdog publish failed (attempt $i), waiting for crates.io index..."
+            echo "renderdog publish attempt $i failed; waiting for crates.io index..."
             sleep 30
           done
           exit 1
 
       - name: Publish renderdog-cli
-        run: cargo publish -p renderdog-cli --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
+        run: cargo publish --locked -p renderdog-cli --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"
 
   github-release:
-    name: Create GitHub release
-    runs-on: ubuntu-latest
-    needs: publish
+    name: Create GitHub Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [publish-crates, build-dist]
     permissions:
       contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract release notes
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Combine SHA256SUMS.txt
+        run: |
+          cat release-assets/*.sha256 | sort -k2 > release-assets/SHA256SUMS.txt
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Extract release notes from CHANGELOG.md
         id: notes
         uses: ffurrer2/extract-release-notes@v2
 
-      - name: Create release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           body: ${{ steps.notes.outputs.release_notes }}
+          files: |
+            release-assets/renderdog-*.tar.gz
+            release-assets/renderdog-*.zip
+            release-assets/SHA256SUMS.txt

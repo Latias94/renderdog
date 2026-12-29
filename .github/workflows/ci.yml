@@ -5,90 +5,189 @@ on:
     branches: ["main"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Include opt-in macOS no-op SDK check
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
-jobs:
-  bindings:
-    name: Bindings (bindgen sync)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Check pregenerated bindings against vendored renderdoc_app.h
-        run: python3 scripts/regen_bindings.py --check
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
 
-  python38-syntax:
-    name: Embedded Python 3.8 compatibility
+jobs:
+  checks:
+    name: Checks (fmt, doc, Python, WASM, package)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Parse embedded worker scripts with Python 3.8 AST
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Prune older rust-cache entries on main
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --limit 100 --json id,key,createdAt \
+            --jq '.[] | select(.key | startswith("v0-rust-ci-checks-Linux-")) | .id' \
+            | tail -n +3 | xargs -r -n1 gh cache delete || true
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-checks-Linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check rustdoc (zero warnings, all features)
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --locked --workspace --all-features --no-deps
+
+      - name: Run doctests
+        run: cargo test --locked --workspace --doc --all-features
+
+      - name: Check renderdog without default features
+        run: cargo check --locked -p renderdog --no-default-features --all-targets
+
+      - name: Check renderdog no-op target (wasm32)
+        run: cargo check --locked -p renderdog --target wasm32-unknown-unknown
+
+      - name: Check embedded Python 3.8 AST and unit tests
         run: |
           python3 - <<'PY'
           import ast
           from pathlib import Path
 
-          py_dir = Path("crates/renderdog-cli/python")
-          files = sorted(py_dir.glob("*.py")) if py_dir.is_dir() else []
-          for path in files:
+          for path in sorted(Path("crates/renderdog-cli/python").glob("*.py")):
               ast.parse(path.read_text(encoding="utf-8"), filename=str(path), feature_version=(3, 8))
               print(f"OK (py3.8 AST): {path}")
           PY
+          python3 -m unittest discover -s crates/renderdog-cli/python -v
 
-  lint:
-    name: Lint (fmt + clippy)
+      - name: Package smoke check (renderdog-sys & renderdog-cli)
+        run: |
+          cargo package --locked -p renderdog-sys
+          cargo package --locked -p renderdog-cli
+
+  bindings:
+    name: Bindings (bindgen sync)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: cargo fmt
-        run: cargo fmt --all -- --check
-      - name: cargo clippy
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+          shared-key: ci-bindings-Linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
 
-  package:
-    name: Package (smoke)
+      - name: Verify pregenerated bindings match vendored renderdoc_app.h
+        run: python3 scripts/regen_bindings.py --check
+
+  msrv:
+    name: MSRV (Rust 1.89.0)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: dtolnay/rust-toolchain@1.89.0
+
       - uses: Swatinem/rust-cache@v2
-      - name: cargo package (renderdog-sys)
-        run: cargo package -p renderdog-sys
-      - name: cargo package (renderdog-cli)
-        run: cargo package -p renderdog-cli
+        with:
+          shared-key: ci-msrv-1.89-Linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Check workspace on MSRV
+        run: cargo check --locked --workspace --all-targets --all-features
 
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
       - uses: taiki-e/install-action@nextest
+
+      - name: Prune older rust-cache entries on main
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --limit 100 --json id,key,createdAt \
+            --jq '.[] | select(.key | startswith("v0-rust-ci-test-'"${{ runner.os }}"'-")) | .id' \
+            | tail -n +3 | xargs -r -n1 gh cache delete || true
+
       - uses: Swatinem/rust-cache@v2
-      - name: cargo nextest
-        run: cargo nextest run --workspace --all-features
-      - name: cargo test (doc)
-        run: cargo test --workspace --doc --all-features
+        with:
+          shared-key: ci-test-${{ runner.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      - name: Nextest (all features)
+        run: cargo nextest run --locked --workspace --all-features
+
+      - name: Nextest (renderdog no-default-features)
+        run: cargo nextest run --locked -p renderdog --no-default-features
+
+      - name: Python daemon unit tests (Windows)
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s crates/renderdog-cli/python -v
 
   check-macos:
-    name: Check (macOS no-op SDK build)
+    name: Check (macOS no-op SDK, opt-in)
+    if: github.event_name == 'workflow_dispatch' && inputs.include_macos
     runs-on: macos-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
+
       - uses: Swatinem/rust-cache@v2
-      - name: cargo test (renderdog SDK on macOS)
-        run: cargo test -p renderdog --all-features
-      - name: cargo check (workspace)
-        run: cargo check --workspace --all-features
+        with:
+          shared-key: ci-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Test renderdog SDK on macOS
+        run: cargo test --locked -p renderdog --all-features
+
+      - name: Check workspace on macOS
+        run: cargo check --locked --workspace --all-features

@@ -5,13 +5,16 @@ use crate::{
     FrameCaptureGuard, InAppError, RENDERDOC_DevicePointer, RENDERDOC_WindowHandle, RenderDocInApp,
 };
 
-/// Failure to obtain a concrete native window for RenderDoc.
+/// Failure to obtain a concrete native window handle for RenderDoc.
 #[derive(Debug, Error)]
 pub enum WindowHandleError {
+    /// Failed to retrieve the raw window handle from the windowing backend.
     #[error(transparent)]
     Handle(#[from] HandleError),
+    /// The windowing backend is not supported by RenderDoc's in-app window handle API.
     #[error("unsupported RenderDoc window system: {0}")]
     Unsupported(&'static str),
+    /// The underlying native window ID was null and would have acted as a RenderDoc wildcard.
     #[error("a null window handle would select a wildcard")]
     Null,
 }

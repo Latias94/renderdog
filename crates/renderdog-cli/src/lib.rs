@@ -1,3 +1,7 @@
+//! Zero-compile, persistent-session RenderDoc CLI (`renderdog`) library entrypoint
+//! and NDJSON-RPC [`protocol`] definitions.
+#![warn(missing_docs)]
+
 mod assert_cmd;
 mod capture;
 mod cli;
@@ -48,6 +52,10 @@ fn finish(result: Result<bool>) -> ExitCode {
     };
     ExitCode::from(code as u8)
 }
+
+/// Parses CLI arguments from the process environment, executes the requested command,
+/// writes formatted output to `stdout` (or diagnostics to `stderr`), and returns a
+/// Unix/diff-compatible [`ExitCode`] (`0` = ok/pass, `1` = assert/diff mismatch, `2` = error).
 pub fn run() -> ExitCode {
     let cli = Cli::parse();
     finish(execute(&cli).and_then(|(value, pass)| {

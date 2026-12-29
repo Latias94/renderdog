@@ -5,13 +5,20 @@ use std::{
 
 use renderdog_sys as sys;
 
+/// Identifies an OpenGL object for RenderDoc 1.7 annotations.
+///
+/// OpenGL objects are referenced by `(identifier, name)` rather than raw pointers,
+/// matching the arguments accepted by `glObjectLabel`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GlResourceReference {
+    /// OpenGL namespace `GLenum` (for example `GL_BUFFER = 0x82E0` or `GL_TEXTURE = 0x1702`).
     pub identifier: u32,
+    /// OpenGL object name returned by `glGen*` / `glCreate*`.
     pub name: u32,
 }
 
 impl GlResourceReference {
+    /// Creates a new OpenGL resource reference from a `GLenum` namespace and object name.
     pub const fn new(identifier: u32, name: u32) -> Self {
         Self { identifier, name }
     }
@@ -24,9 +31,13 @@ impl GlResourceReference {
     }
 }
 
+/// Target graphics API object passed to [`crate::RenderDocInApp::set_object_annotation`]
+/// or embedded inside [`AnnotationValue::ApiObject`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnnotationTarget {
+    /// Native API object handle (D3D11/D3D12 COM pointer or Vulkan handle pointer).
     Raw(*mut c_void),
+    /// OpenGL object reference (`GLenum` namespace + object name).
     Gl(GlResourceReference),
 }
 
@@ -42,14 +53,19 @@ impl From<GlResourceReference> for AnnotationTarget {
     }
 }
 
+/// Fixed-width 1- to 4-component vector payload for RenderDoc 1.7 annotations.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AnnotationVector<T>
 where
     T: Copy,
 {
+    /// 1-component vector (`valueVectorWidth = 1`).
     D1([T; 1]),
+    /// 2-component vector (`valueVectorWidth = 2`).
     D2([T; 2]),
+    /// 3-component vector (`valueVectorWidth = 3`).
     D3([T; 3]),
+    /// 4-component vector (`valueVectorWidth = 4`).
     D4([T; 4]),
 }
 
@@ -85,24 +101,45 @@ where
     out
 }
 
+/// Typed value attached to a RenderDoc 1.7 object or command annotation key.
+///
+/// Keys use dot-separated hierarchical paths (for example `"engine.pass.name"`).
+/// Pass [`AnnotationValue::Empty`] to delete an existing annotation key.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AnnotationValue<'a> {
+    /// Deletes an existing annotation key (`eRENDERDOC_Empty`, width `0`).
     Empty,
+    /// Scalar boolean value.
     Bool(bool),
+    /// 1- to 4-component boolean vector.
     BoolVector(AnnotationVector<bool>),
+    /// Scalar signed 32-bit integer value.
     Int32(i32),
+    /// 1- to 4-component signed 32-bit integer vector.
     Int32Vector(AnnotationVector<i32>),
+    /// Scalar unsigned 32-bit integer value.
     UInt32(u32),
+    /// 1- to 4-component unsigned 32-bit integer vector.
     UInt32Vector(AnnotationVector<u32>),
+    /// Scalar signed 64-bit integer value.
     Int64(i64),
+    /// 1- to 4-component signed 64-bit integer vector.
     Int64Vector(AnnotationVector<i64>),
+    /// Scalar unsigned 64-bit integer value.
     UInt64(u64),
+    /// 1- to 4-component unsigned 64-bit integer vector.
     UInt64Vector(AnnotationVector<u64>),
+    /// Scalar 32-bit floating-point value.
     Float32(f32),
+    /// 1- to 4-component 32-bit floating-point vector.
     Float32Vector(AnnotationVector<f32>),
+    /// Scalar 64-bit floating-point value.
     Float64(f64),
+    /// 1- to 4-component 64-bit floating-point vector.
     Float64Vector(AnnotationVector<f64>),
+    /// UTF-8 string value (must not contain interior NUL bytes; passed with width `0`).
     String(&'a str),
+    /// Reference to another live graphics API object (passed with width `0`).
     ApiObject(AnnotationTarget),
 }
 

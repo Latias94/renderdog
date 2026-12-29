@@ -15,6 +15,9 @@ categories = ["api-bindings", "development-tools::debugging", "graphics"]
 default = []
 raw-window-handle = ["dep:raw-window-handle"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
 bitflags = "2.10"
 raw-window-handle = { version = "0.6", features = ["std"], optional = true }

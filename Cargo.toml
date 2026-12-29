@@ -14,7 +14,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Latias94/renderdog"
 authors = ["Mingzhen Zhuang <superfrankie621@gmail.com>"]
 
-# The profile that 'dist' will build with
+# Hermetic release distribution profile (used by release.yml)
 [profile.dist]
 inherits = "release"
-lto = "thin"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
